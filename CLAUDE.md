@@ -6,5 +6,6 @@
 - 결과물은 항상 가족 친화적. 폭력·혐오 묘사 금지, "재미로만" 문구 유지.
 - 결정은 `docs/adr/`에 한 장씩 기록. 코드 구조/동작을 바꾸면 ADR 추가 + README 동기화.
 - HF 호출은 `hf_utils.call_with_fallback`을 거친다(429/402 구분, 대체 모델).
-- 이미지 프롬프트에는 LLM 자유 문장이나 한국어를 넣지 않는다(영문 era/job만).
+- 이미지 프롬프트에는 LLM 자유 문장이나 한국어를 넣지 않는다(영문 era/job만). 부정 표현("no animal ears" 등)은 넣지 않는다(역효과). 긍정 서술만.
+- 앱 제목은 "나 전생에 뭐였게?"(ADR-0004). 스타일은 `style.css`, HTML에는 사용자 입력을 넣지 않는다.
 - hook(`.claude/hooks/guard.py`)은 Write/Edit/Bash/PowerShell에서 토큰 문자열·`.env` 커밋을 막는다.

@@ -1,6 +1,7 @@
 # 261216_bucheon_huggingface_JJG
 
 ## 기능
+- 앱 이름은 **"나 전생에 뭐였게?"** 입니다. (파스텔 그라데이션 화면, 떠다니는 수정구슬, 맥박 치는 버튼으로 첫 3초에 눈길을 끄는 메인 화면)
 - 이름과 생일을 입력하면 AI가 가상의 **전생**(시대·직업·이야기·황당한 사망 원인)을 만들어 줍니다.
 - 시대는 20개(선사시대·고대 이집트·바이킹·마야 문명 등) 중 이름+생일로 정해져, 같은 사람은 항상 같은 전생이 나옵니다.
 - 전생 직업에 맞는 귀여운 **초상화**를 함께 생성합니다. (초상화만 생성하며, 사망 장면은 그리지 않습니다.)
@@ -25,13 +26,14 @@
 
 ## 파일 구성
 - `app.py` : Streamlit 앱 본체 (입력 → 전생 글 생성 → 초상화 생성 → 출력)
+- `style.css` : 메인 화면 스타일(파스텔 배경, 애니메이션, CTA 버튼)
 - `hf_utils.py` : 한도(429/402) 구분, 재시도, 대체 모델 전환
 - `requirements.txt` : 필요한 라이브러리 목록
 - `.env.example` : 환경변수 예시 (실제 `.env`는 깃에 올리지 않음)
 - `.gitignore` : `.env` 등 제외 목록
 - `CLAUDE.md` : 개발 규칙 (파일명·보안·톤)
-- `docs/adr/` : 의사결정 기록(ADR) — 0001 주제 선정, 0002 실행 테스트 후 보완, 0003 결과 팝업
-- `docs/screenshot.jpg` : 실행 화면
+- `docs/adr/` : 의사결정 기록(ADR) — 0001 주제 선정, 0002 실행 테스트 후 보완, 0003 결과 팝업, 0004 메인 UI·제목
+- `docs/screenshot-main.jpg`, `docs/screenshot.jpg` : 실행 화면(입력 화면, 결과 팝업)
 - `.claude/` : 토큰/`.env` 커밋 방지 hook
 
 ## 설치
@@ -72,7 +74,13 @@ flowchart TD
 ```
 
 ## 실행 화면
-![실행 화면](docs/screenshot.jpg)
+입력 화면
+
+![입력 화면](docs/screenshot-main.jpg)
+
+결과 팝업
+
+![결과 팝업](docs/screenshot.jpg)
 
 ## 사용 모델
 - 텍스트: [`deepseek-ai/DeepSeek-V3.2`](https://huggingface.co/deepseek-ai/DeepSeek-V3.2) (대체: `meta-llama/Llama-3.3-70B-Instruct`)

@@ -5,6 +5,7 @@ import random
 import re
 from calendar import monthrange
 from datetime import date
+from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -45,10 +46,9 @@ SYSTEM_PROMPT = """너는 유쾌한 '전생 리포터'다. 사용자의 이름�
 
 # 이미지 프롬프트는 LLM 글을 그대로 쓰지 않고 고정 템플릿에 era/job(영어)만 넣는다.
 IMAGE_TEMPLATE = (
-    "Cute storybook illustration, head-and-shoulders portrait of a single friendly "
-    "human person (a real human face, not an animal, not a creature) working as a {job} "
-    "in {era}, wearing period clothing, smiling, soft pastel colors, whimsical, "
-    "family-friendly, no text"
+    "Storybook illustration, head-and-shoulders portrait of an ordinary friendly person, "
+    "realistic human face and human proportions, working as a {job} in {era}, "
+    "wearing period clothing, smiling, soft pastel colors, family-friendly"
 )
 
 
@@ -90,30 +90,51 @@ def portrait(era: str, job: str):
     )
 
 
-st.set_page_config(page_title="오늘의 내 전생", page_icon="🔮")
-st.title("🔮 오늘의 내 전생")
-st.warning(DISCLAIMER)
+APP_TITLE = "나 전생에 뭐였게?"
+
+st.set_page_config(page_title=f"{APP_TITLE} 🔮", page_icon="🔮")
+st.markdown(f"<style>{(Path(__file__).parent / 'style.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+# 아래 HTML은 고정 문자열만 사용한다(사용자 입력 없음).
+st.markdown(
+    f"""
+<div class="hero">
+  <div class="orb">🔮</div>
+  <h1 class="hero-title">{APP_TITLE}</h1>
+  <p class="hero-sub">이름이랑 생일만 넣으면 <b>3초 컷</b></p>
+  <div class="chips">
+    <span class="chip">⏱ 3초 컷</span>
+    <span class="chip">🎨 AI 초상화</span>
+    <span class="chip">😂 재미로만 보세요</span>
+  </div>
+</div>
+""",
+    unsafe_allow_html=True,
+)
 
 if not os.getenv("HF_TOKEN"):
     st.error(".env 파일에 HF_TOKEN을 설정해 주세요. (.env.example 참고)")
     st.stop()
 
-name = st.text_input("이름", max_chars=20)
-# st.date_input의 연도 목록은 약 20년치에서 끊기므로(2007년 이전 선택 불가) 선택 상자로 대체한다.
 today = date.today()
-c_year, c_month, c_day = st.columns([2, 1, 1])
-year = c_year.selectbox("생일 (년)", range(today.year, 1899, -1), index=None, placeholder="년")
-month = c_month.selectbox("월", range(1, 13), index=None, placeholder="월")
-last_day = monthrange(year or 2000, month or 1)[1]
-day = c_day.selectbox("일", range(1, last_day + 1), index=None, placeholder="일")
+with st.container(border=True):
+    name = st.text_input("이름", max_chars=20, placeholder="예: 홍길동")
+    # st.date_input의 연도 목록은 약 20년치에서 끊기므로(2007년 이전 선택 불가) 선택 상자로 대체한다.
+    c_year, c_month, c_day = st.columns([2, 1, 1])
+    year = c_year.selectbox("태어난 날", range(today.year, 1899, -1), index=None, placeholder="년")
+    month = c_month.selectbox("월", range(1, 13), index=None, placeholder="월", label_visibility="hidden")
+    last_day = monthrange(year or 2000, month or 1)[1]
+    day = c_day.selectbox("일", range(1, last_day + 1), index=None, placeholder="일", label_visibility="hidden")
 
-birth = None
-if year and month and day:
-    picked = date(year, month, day)
-    if picked > today:
-        st.warning("미래의 날짜는 선택할 수 없어요.")
-    else:
-        birth = picked
+    birth = None
+    if year and month and day:
+        picked = date(year, month, day)
+        if picked > today:
+            st.warning("미래의 날짜는 선택할 수 없어요.")
+        else:
+            birth = picked
+
+    go = st.button("내 전생 확인하기 ✨", type="primary", width="stretch", disabled=not (name.strip() and birth))
+    st.caption(DISCLAIMER)
 
 @st.dialog("🔮 당신의 전생", width="large")
 def show_result(res: dict):
@@ -128,9 +149,9 @@ def show_result(res: dict):
     st.caption(DISCLAIMER)
 
 
-if st.button("전생 보기 ✨", disabled=not (name.strip() and birth)):
+if go:
     try:
-        with st.spinner("전생을 불러오는 중..."):
+        with st.spinner("🔮 전생 서버에 접속 중..."):
             info = past_life(name.strip(), str(birth))
     except LimitError as e:
         st.error(LIMIT_MSG[e.kind])
@@ -141,7 +162,7 @@ if st.button("전생 보기 ✨", disabled=not (name.strip() and birth)):
 
     img = None
     try:
-        with st.spinner("초상화를 그리는 중..."):
+        with st.spinner("🎨 전생 초상화 그리는 중..."):
             img = portrait(info.get("era_en", ""), info.get("job_en", ""))
     except LimitError as e:
         st.info(f"초상화는 건너뛰었어요. {LIMIT_MSG[e.kind]}")
