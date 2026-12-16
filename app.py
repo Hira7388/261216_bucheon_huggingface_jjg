@@ -7,22 +7,31 @@ import streamlit as st
 from dotenv import load_dotenv
 from huggingface_hub import InferenceClient
 
+from hf_utils import LimitError, call_with_fallback
+
 load_dotenv()
 
-TEXT_MODEL = "deepseek-ai/DeepSeek-V3.2"
-IMAGE_MODEL = "black-forest-labs/FLUX.1-dev"
+# 앞 모델이 한도/오류로 실패하면 뒤 모델로 자동 전환한다.
+TEXT_MODELS = ["deepseek-ai/DeepSeek-V3.2", "meta-llama/Llama-3.3-70B-Instruct"]
+IMAGE_MODELS = ["black-forest-labs/FLUX.1-dev", "black-forest-labs/FLUX.1-schnell"]
 DISCLAIMER = "⚠️ 이 서비스는 재미로만 봐주세요. 결과는 AI가 지어낸 허구입니다."
+
+LIMIT_MSG = {
+    "rate": "요청이 몰려 한도(429)에 걸렸어요. 1분쯤 뒤에 다시 눌러 주세요.",
+    "credit": "이번 달 무료 크레딧을 모두 썼어요(402). 내일 또는 다음 달에 다시 만나요.",
+}
 
 SYSTEM_PROMPT = """너는 유쾌한 '전생 리포터'다. 사용자의 이름과 생일을 보고 가상의 전생을 지어낸다.
 반드시 아래 JSON만 출력한다(다른 말 금지).
 {"era": "시대(예: 조선시대)", "job": "직업(10자 이내)", "story": "전생 이야기 3문장", "death": "사망 원인 1문장", "era_en": "era in English, 1-3 words", "job_en": "human job in English, 1-3 words"}
+말투: 친근하고 장난스러운 해요체로 짧게 말한다(예: "~했답니다", "~였어요").
 규칙:
-- 전체 톤은 밝은 코미디. 한국어.
+- 전체 톤은 밝은 코미디. 한국어. 답변은 짧게.
 - death는 폭력, 피, 사고, 질병, 자살, 전쟁 없이 무해하고 황당한 개그로만 쓴다.
   (예: 너무 맛있는 국밥을 먹고 행복에 겨워 잠들었다)
 - 실존 인물, 정치, 종교, 혐오 표현 금지."""
 
-# 이미지 프롬프트는 LLM 글을 그대로 쓰지 않고 고정 템플릿에 era/job만 넣는다.
+# 이미지 프롬프트는 LLM 글을 그대로 쓰지 않고 고정 템플릿에 era/job(영어)만 넣는다.
 IMAGE_TEMPLATE = (
     "Cute storybook illustration, head-and-shoulders portrait of a single friendly "
     "human person (a real human face, not an animal, not a creature) working as a {job} "
@@ -32,7 +41,7 @@ IMAGE_TEMPLATE = (
 
 
 def clean(text: str, limit: int = 30) -> str:
-    """이미지 프롬프트에 넣을 짧은 문자열만 남긴다."""
+    """이미지 프롬프트에 넣을 짧은 영문/숫자 문자열만 남긴다."""
     return re.sub(r"[^0-9A-Za-z ]", "", str(text))[:limit].strip()
 
 
@@ -43,22 +52,28 @@ def get_client() -> InferenceClient:
 
 @st.cache_data(show_spinner=False)
 def past_life(name: str, birth: str) -> dict:
-    res = get_client().chat.completions.create(
-        model=TEXT_MODEL,
-        max_tokens=400,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"이름: {name}\n생일: {birth}"},
-        ],
-    )
-    raw = res.choices[0].message.content
-    return json.loads(re.search(r"\{.*\}", raw, re.S).group())
+    def call(model):
+        res = get_client().chat.completions.create(
+            model=model,
+            max_tokens=400,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": f"이름: {name}\n생일: {birth}"},
+            ],
+        )
+        raw = res.choices[0].message.content
+        return json.loads(re.search(r"\{.*\}", raw, re.S).group())
+
+    return call_with_fallback(call, TEXT_MODELS)
 
 
 @st.cache_data(show_spinner=False)
 def portrait(era: str, job: str):
     prompt = IMAGE_TEMPLATE.format(era=clean(era) or "long ago", job=clean(job) or "traveler")
-    return get_client().text_to_image(prompt, model=IMAGE_MODEL, width=512, height=512)
+    return call_with_fallback(
+        lambda m: get_client().text_to_image(prompt, model=m, width=512, height=512),
+        IMAGE_MODELS,
+    )
 
 
 st.set_page_config(page_title="오늘의 내 전생", page_icon="🔮")
@@ -82,13 +97,25 @@ if st.button("전생 보기 ✨", disabled=not (name.strip() and birth)):
     try:
         with st.spinner("전생을 불러오는 중..."):
             info = past_life(name.strip(), str(birth))
-            img = portrait(info.get("era_en", ""), info.get("job_en", ""))
+    except LimitError as e:
+        st.error(LIMIT_MSG[e.kind])
+        st.stop()
     except Exception as e:
         st.error(f"앗, 전생 연결이 불안정해요. 잠시 후 다시 시도해 주세요. ({type(e).__name__})")
         st.stop()
 
-    st.subheader(f"{info['era']} · {info['job']}")
-    st.image(img, caption="전생 초상화 (AI 생성)")
-    st.write(info["story"])
-    st.info(f"💀 사망 원인: {info['death']}")
+    img = None
+    try:
+        with st.spinner("초상화를 그리는 중..."):
+            img = portrait(info.get("era_en", ""), info.get("job_en", ""))
+    except LimitError as e:
+        st.info(f"초상화는 건너뛰었어요. {LIMIT_MSG[e.kind]}")
+    except Exception as e:
+        st.info(f"초상화는 건너뛰었어요. ({type(e).__name__})")
+
+    st.subheader(f"{info.get('era', '')} · {info.get('job', '')}")
+    if img is not None:
+        st.image(img, caption="전생 초상화 (AI 생성)")
+    st.write(info.get("story", ""))
+    st.info(f"💀 사망 원인: {info.get('death', '')}")
     st.caption(DISCLAIMER)

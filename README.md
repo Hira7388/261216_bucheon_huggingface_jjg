@@ -4,15 +4,32 @@
 - 이름과 생일을 입력하면 AI가 가상의 **전생**(시대·직업·이야기·황당한 사망 원인)을 만들어 줍니다.
 - 전생 직업에 맞는 귀여운 **초상화**를 함께 생성합니다. (초상화만 생성하며, 사망 장면은 그리지 않습니다.)
 - 모든 결과는 가족 친화적인 코미디 톤이며, 화면에 "재미로만 봐주세요" 문구가 표시됩니다.
-- 같은 입력은 캐시되어 토큰을 아낍니다.
+- 생일은 1900-01-01 ~ 오늘까지 선택할 수 있습니다.
+
+### 토큰 한도 대응
+- 오류를 **한도(429)**, **크레딧 소진(402)**, **기타**로 구분해 각각 다른 안내 문구를 보여 줍니다.
+- 429는 2초 쉬고 같은 모델을 **1회 재시도**하고, 그래도 안 되면 **대체 모델**로 자동 전환합니다.
+  - 글: `DeepSeek-V3.2` → `Llama-3.3-70B-Instruct`
+  - 그림: `FLUX.1-dev` → `FLUX.1-schnell`
+- 그림만 실패하면 초상화를 건너뛰고 글 결과는 그대로 보여 줍니다.
+- 구현: `hf_utils.py`의 `call_with_fallback`, `classify`
+
+### 토큰 절약
+- 글 생성 `max_tokens=400`, 이미지는 512×512로 제한합니다.
+- 시스템 프롬프트에서 "3문장/1문장, 답변은 짧게"를 지시합니다.
+- 같은 이름+생일은 `st.cache_data`로 **캐시**해 다시 호출하지 않습니다.
+- 대화 기록을 쌓지 않고 매번 **단발 호출**하므로 요청이 길어지지 않습니다.
+- 이미지 프롬프트는 짧은 고정 템플릿에 영어 단어 2개만 넣습니다.
 
 ## 파일 구성
 - `app.py` : Streamlit 앱 본체 (입력 → 전생 글 생성 → 초상화 생성 → 출력)
+- `hf_utils.py` : 한도(429/402) 구분, 재시도, 대체 모델 전환
 - `requirements.txt` : 필요한 라이브러리 목록
 - `.env.example` : 환경변수 예시 (실제 `.env`는 깃에 올리지 않음)
 - `.gitignore` : `.env` 등 제외 목록
 - `CLAUDE.md` : 개발 규칙 (파일명·보안·톤)
 - `docs/adr/0001-topic-past-life.md` : 주제 선정 기록(ADR)
+- `docs/screenshot.jpg` : 실행 화면
 - `.claude/` : 토큰/`.env` 커밋 방지 hook
 
 ## 설치
@@ -42,15 +59,19 @@ flowchart TD
     A[이름·생일 입력] --> B{HF_TOKEN 있음?}
     B -- 아니오 --> C[.env 안내 후 중지]
     B -- 예 --> D[DeepSeek-V3.2: 전생 JSON 생성]
-    D --> E[시대·직업만 추출해 고정 템플릿에 삽입]
+    D -- 429/오류 --> D2[재시도 후 Llama-3.3 로 전환]
+    D2 --> E
+    D --> E[영어 시대·직업만 고정 템플릿에 삽입]
     E --> F[FLUX.1-dev: 초상화 생성]
+    F -- 429/오류 --> F2[재시도 후 FLUX.1-schnell 로 전환]
+    F2 --> G
     F --> G[초상화 + 이야기 + 사망 원인 출력]
     G --> H[재미로만 보라는 문구 표시]
 ```
 
 ## 실행 화면
-- (스크린샷 추가 예정)
+![실행 화면](docs/screenshot.jpg)
 
 ## 사용 모델
-- 텍스트: [`deepseek-ai/DeepSeek-V3.2`](https://huggingface.co/deepseek-ai/DeepSeek-V3.2)
-- 이미지: [`black-forest-labs/FLUX.1-dev`](https://huggingface.co/black-forest-labs/FLUX.1-dev)
+- 텍스트: [`deepseek-ai/DeepSeek-V3.2`](https://huggingface.co/deepseek-ai/DeepSeek-V3.2) (대체: `meta-llama/Llama-3.3-70B-Instruct`)
+- 이미지: [`black-forest-labs/FLUX.1-dev`](https://huggingface.co/black-forest-labs/FLUX.1-dev) (대체: `black-forest-labs/FLUX.1-schnell`)
