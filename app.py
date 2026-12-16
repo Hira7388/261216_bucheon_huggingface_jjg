@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import re
@@ -96,9 +97,11 @@ birth = st.date_input(
 @st.dialog("🔮 당신의 전생", width="large")
 def show_result(res: dict):
     info, img = res["info"], res["img"]
-    st.subheader(f"{info.get('era', '')} · {info.get('job', '')}")
+    title = html.escape(f"{info.get('era', '')} · {info.get('job', '')}")
+    st.markdown(f"<h3 style='text-align:center'>{title}</h3>", unsafe_allow_html=True)
     if img is not None:
-        st.image(img, caption="전생 초상화 (AI 생성)")
+        _, mid, _ = st.columns([5, 4, 5])
+        mid.image(img, caption="전생 초상화 (AI 생성)", width="stretch")
     st.write(info.get("story", ""))
     st.info(f"💀 사망 원인: {info.get('death', '')}")
     st.caption(DISCLAIMER)
