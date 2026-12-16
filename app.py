@@ -2,6 +2,7 @@ import html
 import json
 import os
 import re
+from calendar import monthrange
 from datetime import date
 
 import streamlit as st
@@ -86,13 +87,21 @@ if not os.getenv("HF_TOKEN"):
     st.stop()
 
 name = st.text_input("이름", max_chars=20)
-birth = st.date_input(
-    "생일",
-    value=None,
-    min_value=date(1900, 1, 1),
-    max_value=date.today(),
-    format="YYYY-MM-DD",
-)
+# st.date_input의 연도 목록은 약 20년치에서 끊기므로(2007년 이전 선택 불가) 선택 상자로 대체한다.
+today = date.today()
+c_year, c_month, c_day = st.columns([2, 1, 1])
+year = c_year.selectbox("생일 (년)", range(today.year, 1899, -1), index=None, placeholder="년")
+month = c_month.selectbox("월", range(1, 13), index=None, placeholder="월")
+last_day = monthrange(year or 2000, month or 1)[1]
+day = c_day.selectbox("일", range(1, last_day + 1), index=None, placeholder="일")
+
+birth = None
+if year and month and day:
+    picked = date(year, month, day)
+    if picked > today:
+        st.warning("미래의 날짜는 선택할 수 없어요.")
+    else:
+        birth = picked
 
 @st.dialog("🔮 당신의 전생", width="large")
 def show_result(res: dict):
