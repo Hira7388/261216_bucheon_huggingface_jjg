@@ -1,6 +1,7 @@
 import json
 import os
 import re
+from datetime import date
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -14,7 +15,7 @@ DISCLAIMER = "⚠️ 이 서비스는 재미로만 봐주세요. 결과는 AI가
 
 SYSTEM_PROMPT = """너는 유쾌한 '전생 리포터'다. 사용자의 이름과 생일을 보고 가상의 전생을 지어낸다.
 반드시 아래 JSON만 출력한다(다른 말 금지).
-{"era": "시대(예: 조선시대)", "job": "직업(10자 이내)", "story": "전생 이야기 3문장", "death": "사망 원인 1문장"}
+{"era": "시대(예: 조선시대)", "job": "직업(10자 이내)", "story": "전생 이야기 3문장", "death": "사망 원인 1문장", "era_en": "era in English, 1-3 words", "job_en": "human job in English, 1-3 words"}
 규칙:
 - 전체 톤은 밝은 코미디. 한국어.
 - death는 폭력, 피, 사고, 질병, 자살, 전쟁 없이 무해하고 황당한 개그로만 쓴다.
@@ -23,14 +24,16 @@ SYSTEM_PROMPT = """너는 유쾌한 '전생 리포터'다. 사용자의 이름�
 
 # 이미지 프롬프트는 LLM 글을 그대로 쓰지 않고 고정 템플릿에 era/job만 넣는다.
 IMAGE_TEMPLATE = (
-    "Cute storybook illustration, head-and-shoulders portrait of a cheerful {job} "
-    "from {era}, smiling, soft pastel colors, whimsical, family-friendly, no text"
+    "Cute storybook illustration, head-and-shoulders portrait of a single friendly "
+    "human person (a real human face, not an animal, not a creature) working as a {job} "
+    "in {era}, wearing period clothing, smiling, soft pastel colors, whimsical, "
+    "family-friendly, no text"
 )
 
 
 def clean(text: str, limit: int = 30) -> str:
     """이미지 프롬프트에 넣을 짧은 문자열만 남긴다."""
-    return re.sub(r"[^0-9A-Za-z가-힣 ]", "", str(text))[:limit].strip()
+    return re.sub(r"[^0-9A-Za-z ]", "", str(text))[:limit].strip()
 
 
 @st.cache_resource
@@ -67,13 +70,19 @@ if not os.getenv("HF_TOKEN"):
     st.stop()
 
 name = st.text_input("이름", max_chars=20)
-birth = st.date_input("생일", value=None, min_value=None, format="YYYY-MM-DD")
+birth = st.date_input(
+    "생일",
+    value=None,
+    min_value=date(1900, 1, 1),
+    max_value=date.today(),
+    format="YYYY-MM-DD",
+)
 
 if st.button("전생 보기 ✨", disabled=not (name.strip() and birth)):
     try:
         with st.spinner("전생을 불러오는 중..."):
             info = past_life(name.strip(), str(birth))
-            img = portrait(info["era"], info["job"])
+            img = portrait(info.get("era_en", ""), info.get("job_en", ""))
     except Exception as e:
         st.error(f"앗, 전생 연결이 불안정해요. 잠시 후 다시 시도해 주세요. ({type(e).__name__})")
         st.stop()
