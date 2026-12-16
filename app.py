@@ -1,6 +1,7 @@
 import html
 import json
 import os
+import random
 import re
 from calendar import monthrange
 from datetime import date
@@ -18,6 +19,14 @@ TEXT_MODELS = ["deepseek-ai/DeepSeek-V3.2", "meta-llama/Llama-3.3-70B-Instruct"]
 IMAGE_MODELS = ["black-forest-labs/FLUX.1-dev", "black-forest-labs/FLUX.1-schnell"]
 DISCLAIMER = "⚠️ 이 서비스는 재미로만 봐주세요. 결과는 AI가 지어낸 허구입니다."
 
+# 시대는 AI에게 맡기면 예시(조선시대)에 쏠리므로 코드에서 고른다. (이름+생일 시드 → 같은 사람은 같은 결과)
+ERAS = [
+    "선사시대", "고조선", "삼국시대", "고려시대", "조선시대", "대한제국",
+    "고대 이집트", "고대 그리스", "로마 제국", "중세 유럽", "바이킹 시대",
+    "몽골 제국", "르네상스 이탈리아", "에도 시대 일본", "대항해시대",
+    "당나라", "마야 문명", "1920년대 파리", "서부 개척 시대", "빅토리아 시대 영국",
+]
+
 LIMIT_MSG = {
     "rate": "요청이 몰려 한도(429)에 걸렸어요. 1분쯤 뒤에 다시 눌러 주세요.",
     "credit": "이번 달 무료 크레딧을 모두 썼어요(402). 내일 또는 다음 달에 다시 만나요.",
@@ -25,10 +34,11 @@ LIMIT_MSG = {
 
 SYSTEM_PROMPT = """너는 유쾌한 '전생 리포터'다. 사용자의 이름과 생일을 보고 가상의 전생을 지어낸다.
 반드시 아래 JSON만 출력한다(다른 말 금지).
-{"era": "시대(예: 조선시대)", "job": "직업(10자 이내)", "story": "전생 이야기 3문장", "death": "사망 원인 1문장", "era_en": "era in English, 1-3 words", "job_en": "human job in English, 1-3 words"}
+{"era": "사용자 메시지에 주어진 시대 그대로", "job": "직업(10자 이내)", "story": "전생 이야기 3문장", "death": "사망 원인 1문장", "era_en": "era in English, 1-3 words", "job_en": "human job in English, 1-3 words"}
 말투: 친근하고 장난스러운 해요체로 짧게 말한다(예: "~했답니다", "~였어요").
 규칙:
 - 전체 톤은 밝은 코미디. 한국어. 답변은 짧게.
+- 한글만 사용한다(일본어·한자·영어 단어를 섞지 않는다). 단, era_en/job_en은 영어.
 - death는 폭력, 피, 사고, 질병, 자살, 전쟁 없이 무해하고 황당한 개그로만 쓴다.
   (예: 너무 맛있는 국밥을 먹고 행복에 겨워 잠들었다)
 - 실존 인물, 정치, 종교, 혐오 표현 금지."""
@@ -54,13 +64,15 @@ def get_client() -> InferenceClient:
 
 @st.cache_data(show_spinner=False)
 def past_life(name: str, birth: str) -> dict:
+    era = random.Random(f"{name}|{birth}").choice(ERAS)
+
     def call(model):
         res = get_client().chat.completions.create(
             model=model,
             max_tokens=400,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"이름: {name}\n생일: {birth}"},
+                {"role": "user", "content": f"이름: {name}\n생일: {birth}\n시대: {era}"},
             ],
         )
         raw = res.choices[0].message.content
