@@ -28,7 +28,7 @@
 - `.env.example` : 환경변수 예시 (실제 `.env`는 깃에 올리지 않음)
 - `.gitignore` : `.env` 등 제외 목록
 - `CLAUDE.md` : 개발 규칙 (파일명·보안·톤)
-- `docs/adr/0001-topic-past-life.md` : 주제 선정 기록(ADR)
+- `docs/adr/` : 의사결정 기록(ADR) — 0001 주제 선정, 0002 실행 테스트 후 보완
 - `docs/screenshot.jpg` : 실행 화면
 - `.claude/` : 토큰/`.env` 커밋 방지 hook
 
