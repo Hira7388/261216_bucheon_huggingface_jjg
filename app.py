@@ -93,6 +93,17 @@ birth = st.date_input(
     format="YYYY-MM-DD",
 )
 
+@st.dialog("🔮 당신의 전생", width="large")
+def show_result(res: dict):
+    info, img = res["info"], res["img"]
+    st.subheader(f"{info.get('era', '')} · {info.get('job', '')}")
+    if img is not None:
+        st.image(img, caption="전생 초상화 (AI 생성)")
+    st.write(info.get("story", ""))
+    st.info(f"💀 사망 원인: {info.get('death', '')}")
+    st.caption(DISCLAIMER)
+
+
 if st.button("전생 보기 ✨", disabled=not (name.strip() and birth)):
     try:
         with st.spinner("전생을 불러오는 중..."):
@@ -113,9 +124,11 @@ if st.button("전생 보기 ✨", disabled=not (name.strip() and birth)):
     except Exception as e:
         st.info(f"초상화는 건너뛰었어요. ({type(e).__name__})")
 
-    st.subheader(f"{info.get('era', '')} · {info.get('job', '')}")
-    if img is not None:
-        st.image(img, caption="전생 초상화 (AI 생성)")
-    st.write(info.get("story", ""))
-    st.info(f"💀 사망 원인: {info.get('death', '')}")
-    st.caption(DISCLAIMER)
+    # 로딩이 모두 끝난 뒤에 팝업을 연다. 닫아도 다시 볼 수 있게 저장해 둔다.
+    st.session_state.result = {"info": info, "img": img}
+    show_result(st.session_state.result)
+
+# 팝업을 닫아도 화면이 다시 그려지지 않으므로, 결과가 있으면 항상 버튼을 그린다.
+if "result" in st.session_state:
+    if st.button("결과 다시 보기 🔁"):
+        show_result(st.session_state.result)
