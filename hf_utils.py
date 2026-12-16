@@ -1,5 +1,14 @@
 """HF 호출의 한도(429)·크레딧(402) 오류 구분, 재시도, 대체 모델 전환."""
+import re
 import time
+
+# 일본어 가나, 한자(CJK)가 섞이면 오타로 본다. (영어·숫자·기호는 허용)
+_FOREIGN = re.compile(r"[぀-ヿ㐀-䶿一-鿿]")
+
+
+def has_foreign_script(*texts) -> bool:
+    """한국어 결과에 일본어/한자가 섞였는지 검사한다."""
+    return any(_FOREIGN.search(str(t)) for t in texts)
 
 
 class LimitError(Exception):

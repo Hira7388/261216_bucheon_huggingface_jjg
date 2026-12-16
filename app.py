@@ -11,7 +11,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from huggingface_hub import InferenceClient
 
-from hf_utils import LimitError, call_with_fallback
+from hf_utils import LimitError, call_with_fallback, has_foreign_script
 
 load_dotenv()
 
@@ -40,6 +40,7 @@ SYSTEM_PROMPT = """너는 유쾌한 '전생 리포터'다. 사용자의 이름�
 규칙:
 - 전체 톤은 밝은 코미디. 한국어. 답변은 짧게.
 - 한글만 사용한다(일본어·한자·영어 단어를 섞지 않는다). 단, era_en/job_en은 영어.
+- 쉬운 단어와 짧은 문장만 쓴다. 맞춤법을 지킨다(받침과 ㄹ 받침 활용에 주의: 골다가, 놀다가).
 - death는 폭력, 피, 사고, 질병, 자살, 전쟁 없이 무해하고 황당한 개그로만 쓴다.
   (예: 너무 맛있는 국밥을 먹고 행복에 겨워 잠들었다)
 - 실존 인물, 정치, 종교, 혐오 표현 금지."""
@@ -67,16 +68,22 @@ def past_life(name: str, birth: str) -> dict:
     era = random.Random(f"{name}|{birth}").choice(ERAS)
 
     def call(model):
-        res = get_client().chat.completions.create(
-            model=model,
-            max_tokens=400,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"이름: {name}\n생일: {birth}\n시대: {era}"},
-            ],
-        )
-        raw = res.choices[0].message.content
-        return json.loads(re.search(r"\{.*\}", raw, re.S).group())
+        data = None
+        for _ in range(2):  # 일본어/한자가 섞이면 같은 모델로 1회만 다시 요청
+            res = get_client().chat.completions.create(
+                model=model,
+                max_tokens=400,
+                temperature=0.6,  # 낮춰서 엉뚱한 글자(오타)가 나올 확률을 줄인다
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": f"이름: {name}\n생일: {birth}\n시대: {era}"},
+                ],
+            )
+            raw = res.choices[0].message.content
+            data = json.loads(re.search(r"\{.*\}", raw, re.S).group())
+            if not has_foreign_script(data.get("era"), data.get("job"), data.get("story"), data.get("death")):
+                break
+        return data
 
     return call_with_fallback(call, TEXT_MODELS)
 
